@@ -29,8 +29,6 @@ variants) under one shared sampling and error-projection pipeline.
 |   |-- sample.py                    Operations for one sample draw
 |   |-- precision_estimation.py      Precision/bound estimators
 |   |-- sample_size_calculation.py   Analytical sample-size formulas
-|   |-- validations.py               Validation helpers (available for ad-hoc
-|   |                                 use; see [Validation](#validation))
 |   |-- run_sim.py                   Monte Carlo orchestration for main.py
 |   |-- sample_planning_analysis.py  Monte Carlo orchestration for
 |   |                                 run_sensitivity_analysis.py
@@ -40,8 +38,8 @@ variants) under one shared sampling and error-projection pipeline.
 `-- results/                         Generated simulation workbooks
 ```
 
-There is no `docs/` folder and no automated test suite in the current
-checkout; see [Testing](#testing) below.
+There is no `docs/` folder and no automated test suite; `testing/` holds
+diagnostic and reporting notebooks instead — see [Testing](#testing) below.
 
 ## Requirements
 
@@ -75,15 +73,25 @@ working directory once the project has been started correctly.
 
 ## Population pipeline
 
-Populations are synthetic, built from a real book-value column in three steps:
+A short dataset-level description (what each workbook contains, its generation
+method, and its columns) is published separately in:
+Couto Dias, I., & S Coelho, P. (2026). Simulated audit-sampling populations for a MUS precision-bound comparison study (Version 1) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.23035293
+This section covers the code side of the same pipeline.
 
-1. **`create_population/simulate_book_values.py`** reads
-   `clean_data/first_book_value_population.xlsx` and rescales the book-value
-   column into three variants, each with a different share of total value
-   concentrated in "above-SI" items (`SI = total / 100`):
-   `BV_5pct_above_SI`, `BV_15pct_above_SI`, `BV_30pct_above_SI`. Output:
-   `clean_data/book_value_populations.xlsx`.
-2. **`create_population/simulate_errors.py`** reads that workbook and, for
+1. **`clean_data/first_book_value_population.xlsx`** The dataset is based on 
+    a real accounting population of 5030 items drawn from operations co-financed 
+    by a European cohesion fund. The population has been anonymised: all monetary 
+    variables were multiplied by a constant, so that the underlying amounts cannot 
+    be recovered, and neither the Member State nor the year to which the operations 
+    refer is disclosed. Using a real population rather than a synthetic one 
+    ensures that the shape of the book amount distribution, and in particular 
+    its skewness, reflects conditions actually encountered in audit practice.
+2. **`create_population/simulate_book_values.py`** reads that file and
+   rescales the book-value column into three variants, each with a different
+   share of total value concentrated in "above-SI" items (`SI = total /
+   100`): `BV_5pct_above_SI`, `BV_15pct_above_SI`, `BV_30pct_above_SI`.
+   Output: `clean_data/book_value_populations.xlsx`.
+3. **`create_population/simulate_errors.py`** reads that workbook and, for
    every combination of error frequency (`f`), book-value/error correlation
    (`corr`), and total error rate (`r`), injects errors into each variant
    under the constraint that no item's error can exceed its own book value.
@@ -92,7 +100,7 @@ Populations are synthetic, built from a real book-value column in three steps:
    `clean_data/simulated_error_populations.xlsx`, with one `Detail_<variant>`
    sheet per book-value variant (e.g. `Detail_BV_5pct_above_SI`) plus a
    `Summary` sheet.
-3. **`create_population/import_population.py`** (`import_population`) loads
+4. **`create_population/import_population.py`** (`import_population`) loads
    one `(BV_pop, f_target, corr_target, r_target)` combination from that
    workbook and returns a simulation-ready `pd.DataFrame` with columns:
 
@@ -127,9 +135,7 @@ SIMULATION_SETTINGS = {
         {"method": "MUS", "hv_selection": "nothing",   "selection_type": "systematic_sampling", "bound_estimator": "Poisson_Stringer"},
         {"method": "MUS", "hv_selection": "nothing",   "selection_type": "systematic_sampling", "bound_estimator": "Binomial_Stringer"},
         {"method": "MUS", "hv_selection": "nothing",   "selection_type": "systematic_sampling", "bound_estimator": "Moment_jfa_inventory"},
-        {"method": "MUS", "hv_selection": "iterative", "selection_type": "systematic_sampling", "bound_estimator": "HH"},
-        # Mod_HH is implemented (see Estimator status) but left out of the
-        # active grid here; uncomment to include it in a run.
+        {"method": "MUS", "hv_selection": "iterative", "selection_type": "systematic_sampling", "bound_estimator": "HH"}
     ],
 }
 ```
@@ -155,7 +161,7 @@ SIMULATION_SETTINGS = {
 
 | Field | Accepted values | Description |
 |---|---|---|
-| `method` | `MUS` | Defines the measure of size `Q` (only MUS is exercised currently) |
+| `method` | `MUS` | Only MUS is exercised currently |
 | `hv_selection` | `nothing`, `iterative` | Controls advance separation of certainty/high-value units |
 | `selection_type` | `systematic_sampling`, `python` | Selects the PPS drawing implementation |
 | `bound_estimator` | `HH`, `Mod_HH`, `Poisson_Stringer`, `Binomial_Stringer`, `Moment`, `Moment_jfa_inventory`, `Moment_jfa_accounts` | Selects the precision estimator (see [Estimator status](#estimator-status)) |
@@ -166,11 +172,19 @@ combination) is run once per entry in `CL`, and the normal critical value is
 
 ## Running the simulations
 
-### Full Monte Carlo simulation
+### 1. Generate the simulated populations and errors
 
-```powershell
-python main.py
-```
+Run the following scripts in order:
+
+1. `python simulate_book_values.py`
+2. `python simulate_errors.py`
+
+### 2. Main simulation
+
+1. Run `python main.py`
+2. Run the notebook `testing/export_main.ipynb`
+3. The notebook exports the results to `results/main_simulation_results.xlsx`
+
 
 `main.py` loads every population in `POPULATION_CONFIGS` up front in the
 parent process (so worker processes never touch the source workbook, and
@@ -189,14 +203,16 @@ parent process (so worker processes never touch the source workbook, and
 file's `metrics` sheet, derives `BV_pop` / `f_target` / `corr_target` /
 `r_target` back out of the `Population ID` string, adds the relative/percent
 metrics also produced by `simulation/aggregate_metrics.py`, and writes the
-combined report (`metrics` plus one `agg_<column>` sheet per grouping column)
-used for cross-population analysis.
+combined report to `results/main_simulation_results.xlsx` (`metrics` plus one
+`agg_<column>` sheet per grouping column) used for cross-population analysis.
+The exact snapshot referenced in the article is kept separately as
+`results/main_simulation_results.xlsx`.
 
-### Sample-size planning sensitivity analysis
+### 3. Sample-size planning sensitivity analysis
 
-```powershell
-python run_sensitivity_analysis.py
-```
+1. Run `python run_sensitivity_analysis.py`
+2. The script exports the results to `results/sensitivity_analysis_results.xlsx`
+
 
 Structured the same way as `main.py` (populations loaded once in the parent
 process, one `ProcessPoolExecutor` worker per population), but each worker
@@ -246,19 +262,20 @@ includes:
 The `metrics` sheet (one row per `(sample_size or anticipated-error, CL,
 configuration)` combination) aggregates these across all iterations of that
 combination: bias, precision, coverage, inconclusiveness, sample-size
-formula comparisons, and skew. For `HH`, it additionally splits `Coverage`
-and `Rate of Acceptance` by whether the zero-error rescue rule fired
-(`Coverage (rule applied)` / `Coverage (rule NOT applied)`, and the `Rate of
-Acceptance` equivalents), alongside `Rate rule applied` (the fraction of
+formula comparisons (`Needed n`, `Formula n`), and skew. For `HH`, it
+additionally splits `Coverage`, `Rate of Acceptance`, and `Inconclusive below
+TE` by whether the zero-error rescue rule fired (`Coverage (rule applied)` /
+`Coverage (rule NOT applied)`, and the `Rate of Acceptance` / `Inconclusive
+below TE` equivalents), alongside `Rate rule applied` (the fraction of
 iterations where it did).
 
-### Coverage definition
+### 4. Additional information
 
-Coverage is evaluated only against the upper limit:
+Run the following notebooks for additional information about the generated populations and taint distributions:
 
-```text
-coverage = proportion of iterations where ULE_pred >= true population error
-```
+- `testing/population_info.ipynb`
+- `testing/taint_info.ipynb`
+
 
 ## Estimator status
 
@@ -283,7 +300,8 @@ therefore limited to `HH`, `Poisson_Stringer`, and `Binomial_Stringer`.
 All bound estimators in `simulation/precision_estimation.py` share the same
 error projection (`Sample.estimate_error`): a certainty-stratum sum `EEe`
 plus a PPS ratio-estimator projection `SI * Σ(E/BV)` over the non-certainty
-sample. They differ in how they turn that projection into a precision
+sample, where the SI varies in definition for each bound. 
+They differ in how they turn that projection into a precision
 figure (`SE`) and upper limit (`ULE`):
 
 - **`HH`** computes a classical variance-based term, `SE_main = z * sr *
@@ -296,11 +314,6 @@ figure (`SE`) and upper limit (`ULE`):
   `ULE_HH` in the output always reports `EE + SE_main` regardless of which
   branch was actually used, so it can be compared against `ULE_pred` to
   identify rescued iterations (see [Output](#output)).
-- **`Mod_HH`** uses the same two terms, but applies a finite-population-style
-  correction to the variance term (`SE_main` scaled by `sqrt((BVs -
-  sample_s["BV"].sum()) / BVs)`) and always compares both branches
-  (`ULE = max(ULE_main, ULE_spec)`), rather than switching purely on whether
-  any error was observed.
 - **`Poisson_Stringer`** and **`Binomial_Stringer`** build `SE` from a basic
   precision term (`SI` times a Poisson- or Beta-distribution reliability
   factor) plus an incremental-adjustment sum over the sample's observed
@@ -314,35 +327,19 @@ figure (`SE`) and upper limit (`ULE`):
   the bound when no (or few) errors are observed — see the docstrings in
   `precision_estimation.py` for the exact `tstar` definitions.
 
-## Validation
-
-`simulation/validations.py` is a standalone library of validation helpers
-(population schema, configuration compatibility, HV/sample-design checks,
-simulation-result invariants, etc.) with no side effects — each function
-raises on the invariant it checks and otherwise returns `None`. Only
-`validation_NAs` is called automatically, from `run_sim.py` and
-`sample_planning_analysis.py`, right after each combination's iteration
-results are assembled; the rest of the module is available for ad-hoc use
-(interactive checks, notebooks) rather than wired into the simulation loop
-itself.
 
 ## Testing
 
 `testing/` holds manual, diagnostic, and reporting notebooks rather than an
-automated suite — there is currently no automated test suite in this
-checkout. `export_main.ipynb` combines `main.py`'s per-population output
-into the report described in
-[Running the simulations](#running-the-simulations); the
-`test_hh_special_case*`, `test_moment_vs_stringer.ipynb`, and
-`test_precision.ipynb` notebooks are ad-hoc investigations into individual
-estimators' behaviour, built directly against the current
-`create_population` / `simulation` modules. `test_data.ipynb` predates the
-current module layout (it calls `synthetic_population_eu_funds`, which no
-longer exists) and is not runnable as-is.
+automated suite:
 
-## Research-use note
+| Notebook | Purpose |
+|---|---|
+| `export_main.ipynb` | Combines `main.py`'s per-population output into `results/main_simulation_results.xlsx`, as described in [Running the simulations](#running-the-simulations) |
+| `population_info.ipynb` | Descriptive statistics over the population grid (via `simulation.inclusion_probability`); exports `results/population_info.xlsx` |
+| `taint_info.ipynb` | Taint  diagnostics across the population grid; exports `results/taint_data.xlsx` |
+| `high_value_exploration.ipynb` | Ad-hoc exploration of certainty-unit (HV) assignment (`simulation.inclusion_probability.iterative_hv_selection`) across sample sizes and `BV_pop` scenarios |
+| `test_data.ipynb` | Minimal sanity-check notebook: loads a population via `create_population.import_population` and re-runs `create_population.simulate_errors.main()` |
 
-This repository implements an experimental simulation framework for
-research. Estimator formulas, certainty-unit treatment, and configuration
-compatibility should be independently validated against the applicable audit
-methodology before results are used operationally.
+All five are built directly against the current `create_population` /
+`simulation` modules and are runnable as-is from the repository root.
