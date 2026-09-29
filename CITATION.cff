@@ -1,1 +1,12 @@
-
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Code accompanying MUS precision-bound comparison study"
+type: software
+version: 1.0.1
+authors:
+  - family-names: "Couto Dias"
+    given-names: "Isabel"
+  - family-names: "S Coelho"
+    given-names: "Pedro"
+repository-code: "https://github.com/IsabelCD/MUS_Article"
+license: "MIT"
