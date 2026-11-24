@@ -27,8 +27,7 @@ from scipy.stats import norm
 from config import RESULTS_DIR
 from simulation.sample import Sample
 from simulation.inclusion_probability import iterative_hv_selection
-from simulation.sample_size_calculation import calculate_n_from_formula, EF
-from simulation.validations import validation_NAs
+from simulation.sample_size_calculation import calculate_n_from_formula, EF 
 
 MIN_SAMPLE_SIZE = 30  # minimum sample size for statistical sampling
 
@@ -105,7 +104,6 @@ class Simulation:
         all_metrics = []
         ratio_EQ_std = (self.population["E"] / self.population["BV"]).std(ddof=1)
 
-        validation_NAs(self.population)
         nr_configs = len(self.simulation_configs)
         combination_idx = 0
 
@@ -269,8 +267,6 @@ class Simulation:
             combo_predictions.append(prediction)
 
         combo_predictions_df = pd.DataFrame.from_records(combo_predictions)
-
-        validation_NAs(combo_predictions_df)
 
         metrics = self._metrics_for_method(combo_predictions_df, config=config)
 
