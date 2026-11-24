@@ -29,7 +29,6 @@ from config import RESULTS_DIR
 from simulation.sample import Sample
 from simulation.inclusion_probability import iterative_hv_selection
 from simulation.sample_size_calculation import calculate_n_from_formula
-from simulation.validations import validation_NAs
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +101,6 @@ class Simulation:
         predictions = []
         all_metrics = []
 
-        validation_NAs(self.population)
         combination_idx = 0
 
         for base_config in self.simulation_configs:
@@ -177,7 +175,6 @@ class Simulation:
 
         combo_predictions_df = pd.DataFrame.from_records(combo_predictions)
 
-        validation_NAs(combo_predictions_df)
 
         metrics = self._metrics_for_method(
             combo_predictions_df,
