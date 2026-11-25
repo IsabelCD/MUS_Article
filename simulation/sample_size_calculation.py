@@ -24,9 +24,18 @@ from scipy.stats import norm, beta as beta_dist, gamma as gamma_dist
 # ---------------------------------------------------------------------------
 # Module-level constant – kept here so callers can override if needed.
 # ---------------------------------------------------------------------------
-EF: float = 1.5     # expansion factor
+def get_EF(cl):
+    if cl == 0.8:
+        return 1.3
+    elif cl == 0.9:
+        return 1.5
+    elif cl == 0.95:
+        return 1.6
+    else:
+        return None
 
 def sample_size_poisson_stringer(BV: float, AE: float, TE: float, cl: float):
+    EF = get_EF(cl)
     if TE <= AE * EF:
         return np.nan
     else:
@@ -36,6 +45,7 @@ def sample_size_poisson_stringer(BV: float, AE: float, TE: float, cl: float):
     
 
 def sample_size_binomial_stringer(BV: float, AE: float, TE: float, cl: float):
+    EF = get_EF(cl)
     if TE <= AE * EF:
         return np.nan
     else:

@@ -27,7 +27,7 @@ from scipy.stats import norm
 from config import RESULTS_DIR
 from simulation.sample import Sample
 from simulation.inclusion_probability import iterative_hv_selection
-from simulation.sample_size_calculation import calculate_n_from_formula, EF 
+from simulation.sample_size_calculation import calculate_n_from_formula, get_EF
 
 MIN_SAMPLE_SIZE = 30  # minimum sample size for statistical sampling
 
@@ -137,7 +137,8 @@ class Simulation:
                     config["sample_size"] = sample_size
 
                     reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
-                                                      sample_size, self.TE, anticipated_error * self.EE)
+                                                      sample_size, self.TE, anticipated_error * self.EE, 
+                                                      config["confidence_level"])
                     if reason:
                         print(f"Skipping configuration {combination_idx} "
                               f"({config['bound_estimator']}, anticipated_error_perc={anticipated_error}, "
@@ -166,7 +167,8 @@ class Simulation:
                         config["sample_size"] = sample_size
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
-                                                          sample_size, self.TE, self.EE)
+                                                          sample_size, self.TE, self.EE,
+                                                          config["confidence_level"])
                         if reason:
                             print(f"Skipping configuration {combination_idx} "
                                   f"({config['bound_estimator']}, anticipated_std={anticipated_std}, "
@@ -195,7 +197,8 @@ class Simulation:
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
                                                           sample_size, self.TE,
-                                                          ss_config["anticipated_error_perc"] * self.EE)
+                                                          ss_config["anticipated_error_perc"] * self.EE,
+                                                          config["confidence_level"])
                         if reason:
                             print(f"Skipping configuration {combination_idx} "
                                   f"({config['bound_estimator']}, {ss_config}, CL={cl}): {reason}")
@@ -334,6 +337,7 @@ class Simulation:
             "Rate of Acceptance (rule applied)": acceptance_rule_applied if config["bound_estimator"] == "HH" else None,
             "Rate of Acceptance (rule NOT applied)": acceptance_rule_not_applied if config["bound_estimator"] == "HH" else None,
             "obs": None,
+            "plannable": True,
             }
 
     def _apply_min_sample_size(self, sample_size: float) -> float:
@@ -348,7 +352,7 @@ class Simulation:
         return sample_size
 
     def _infeasible_reason(
-        self, bound_estimator: str, hv_selection: str, sample_size: float, TE: float, AE: float
+        self, bound_estimator: str, hv_selection: str, sample_size: float, TE: float, AE: float, cl: float
     ) -> str | None:
         """
         Return a human-readable reason if `sample_size` (from an analytical
@@ -366,6 +370,7 @@ class Simulation:
           allocation didn't already claim, and selection.systematic_samping
           fails outright on the empty remainder.
         """
+        EF = get_EF(cl)
         if not (np.isfinite(sample_size) and sample_size > 0):
             if bound_estimator == "Poisson_Stringer":
                 return (
@@ -403,5 +408,6 @@ class Simulation:
             "Average Error Estimation": np.nan,
             "Average Precision Estimation": np.nan,
             "obs": reason,
+            "plannable": False,
         }
 
