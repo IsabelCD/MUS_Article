@@ -90,7 +90,7 @@ def main(max_workers: int | None = None):
 
     metrics = pd.concat(metrics_frames, ignore_index=True)
 
-    path = RESULTS_DIR / "sensitivity_analysis_results_EF_by_CL.xlsx"
+    path = RESULTS_DIR / "sensitivity_analysis_results.xlsx"
     with pd.ExcelWriter(path, engine="xlsxwriter") as writer:
         metrics.to_excel(writer, sheet_name="metrics", index=False)
 
