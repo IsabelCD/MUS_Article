@@ -60,6 +60,7 @@ def assign_hv_by_method(hv_selection, **kwargs):
     methods = {
         "nothing": separate_no_hvs,
         "iterative": iterative_hv_selection,
+        "no_certainty_stratum": separate_no_hvs,  # revision task A1
     }
 
     try:

@@ -73,6 +73,27 @@ def systematic_samping(population: pd.DataFrame, SI: float, rng: float) -> pd.Da
     sample = sample.loc[~sample.index.duplicated()]
     return sample
 
+def systematic_sampling_with_repeats(population: pd.DataFrame, SI: float, rng) -> pd.DataFrame:
+    """
+    Revision task A1: PPS systematic sample over the WHOLE population, keeping
+    repeated hits. Same random start and same mark-to-item rule as
+    systematic_samping, but no certainty units are taken out and an item hit
+    by several marks appears once per hit (duplicated index), so each
+    selection is projected separately.
+    """
+    cum_sum_BV = population["BV"].to_numpy().cumsum()
+    total = cum_sum_BV[-1]
+
+    random_dollar = rng.uniform(0.0, SI)
+
+    max_marks = int(np.ceil((total - random_dollar) / SI)) + 2
+    marks = random_dollar + SI * np.arange(max(max_marks, 0))
+    marks = marks[marks < total]
+
+    positions = np.searchsorted(cum_sum_BV, marks, side="right")
+    return population.iloc[positions]
+
+
 def python_selection(population: pd.DataFrame, n: int, rng: float) -> pd.DataFrame:
     """
     Perform weighted sampling without replacement.
@@ -136,6 +157,7 @@ def select_sample(selection_type, **kwargs):
     methods = {
         "systematic_sampling": systematic_samping,
         "python": python_selection,
+        "systematic_sampling_repeats": systematic_sampling_with_repeats,  # revision task A1
     }
 
     try:

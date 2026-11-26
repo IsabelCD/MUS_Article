@@ -28,6 +28,10 @@ Output
 
 Run from the MUS_Article folder:
     python run_diagnostics.py
+    python run_diagnostics.py --no-stratum   (revision task A1: reads
+        results/no_certainty_stratum/, writes
+        results/no_certainty_stratum/diagnostics_by_cell_no_stratum.csv;
+        there Ee = 0 and k counts selections with error)
 """
 
 import re
@@ -102,12 +106,24 @@ def process_file(path: Path, source: str) -> list[dict]:
     return rows
 
 
-def main(max_workers: int | None = None) -> Path:
+def main(max_workers: int | None = None,
+         sources: dict[str, Path] | None = None,
+         output_path: Path | None = None) -> Path:
+    """
+    `sources` maps a source label to a results folder and `output_path` is
+    the CSV to write; both default to the main + extra_r grids and
+    results/diagnostics_by_cell.csv.
+    """
+    sources = SOURCES if sources is None else sources
+    output_path = OUTPUT_PATH if output_path is None else Path(output_path)
+
     jobs = [
         (path, source)
-        for source, folder in SOURCES.items()
+        for source, folder in sources.items()
         for path in sorted(folder.glob("results_BV_*.xlsx"))
     ]
+    if not jobs:
+        raise FileNotFoundError(f"No results_BV_*.xlsx files found in {list(sources.values())}")
     print(f"Processing {len(jobs)} results files...")
 
     rows = []
@@ -121,6 +137,6 @@ def main(max_workers: int | None = None) -> Path:
     df = pd.DataFrame(rows)
     df = df[key_cols + [c for c in df.columns if c not in key_cols]]
     df = df.sort_values(key_cols).reset_index(drop=True)
-    df.to_csv(OUTPUT_PATH, index=False)
-    print(f"Exported -> {OUTPUT_PATH}")
-    return OUTPUT_PATH
+    df.to_csv(output_path, index=False)
+    print(f"Exported -> {output_path}")
+    return output_path

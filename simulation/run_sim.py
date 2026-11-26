@@ -79,6 +79,10 @@ class Simulation:
 
         self.seed = simulation_config["seed"]
         self.iterations = simulation_config["iterations"]
+        # Optional (revision task A1): reuse the combination index of a
+        # reference grid so cells share seeds with that run. Absent -> the
+        # running counter, as in the published runs.
+        self.seed_reference = simulation_config.get("seed_reference")
 
         # Populated by run()
         self.results:    pd.DataFrame | None = None
@@ -113,7 +117,8 @@ class Simulation:
                 z_score = norm.ppf(cl)
                 config["z_score"] = z_score
 
-                iteration_predictions, metrics = self._run_single_combination(config, combination_idx)
+                seed_idx = self._seed_index(sample_size, cl, combination_idx)
+                iteration_predictions, metrics = self._run_single_combination(config, seed_idx)
                 predictions.extend(iteration_predictions)
                 all_metrics.append(config | metrics)
                 combination_idx += 1
@@ -123,6 +128,21 @@ class Simulation:
             pd.DataFrame.from_records(all_metrics),
         )
 
+
+    def _seed_index(self, sample_size: int, cl: float, combination_idx: int) -> int:
+        """
+        Combination index used in the seed. Without `seed_reference` this is
+        the running counter (published behaviour). With it, the index the
+        same (sample_size, cl) cell had in the reference grid's loop order:
+        configurations x sample_sizes x CL.
+        """
+        if self.seed_reference is None:
+            return combination_idx
+        ref = self.seed_reference
+        n_sizes, n_cls = len(ref["sample_sizes"]), len(ref["CL"])
+        return (ref["config_position"] * n_sizes * n_cls
+                + ref["sample_sizes"].index(sample_size) * n_cls
+                + ref["CL"].index(cl))
 
     def _run_single_combination(self, config: dict,  config_idx: int) -> tuple[list[dict], dict]:
         combo_predictions = []

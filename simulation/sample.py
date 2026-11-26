@@ -119,7 +119,7 @@ class Sample:
         self.SI = self.BVs / self.ns
 
     def select_sample(self):
-        if self.selection_type == "systematic_sampling":
+        if self.selection_type in ("systematic_sampling", "systematic_sampling_repeats"):
             kwargs = {"SI": self.SI}
 
         elif self.selection_type == "python":
@@ -133,8 +133,15 @@ class Sample:
         #Update sample information
         self.real_n = self.sample.shape[0]
         
-        if self.hv_selection != "iterative":
-            self.ns = self.real_n - int((self.population["HV"] == 1).sum()) 
+        if self.hv_selection == "no_certainty_stratum":
+            # Revision task A1: no certainty stratum at all. Every hit (repeats
+            # included) is a selection projected with SI = Y/n, so ns counts
+            # selections and BVs is the whole population; nothing is flagged HV.
+            self.ns = self.real_n
+            self.BVs = self.BV
+
+        elif self.hv_selection != "iterative":
+            self.ns = self.real_n - int((self.population["HV"] == 1).sum())
             self.BVs = self.population[self.population["HV"] != 1]["BV"].sum()
             self.sample['HV'] = np.where(self.sample['BV']>self.SI, 1, self.sample['HV'])         #TODO: see for no HV separation if ns and BVs is updated, rn it is not
 
@@ -203,7 +210,7 @@ class Sample:
         return self
     
     def get_results(self):
-        return {
+        results = {
             "EE_pred": self.EE_pred,
             "SE_pred": self.SE,
             "ULE_pred": self.ULE,
@@ -217,3 +224,7 @@ class Sample:
             # "sample_max": self.sample_s["E"].max(),
             "ULE_HH": self.ULE_HH
         }
+        if self.hv_selection == "no_certainty_stratum":
+            # Revision task A1: real_n counts selections (repeats included).
+            results["distinct_items"] = int(self.sample.index.nunique())
+        return results

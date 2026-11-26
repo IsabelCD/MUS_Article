@@ -82,6 +82,11 @@ class Simulation:
         self.seed = simulation_config["seed"]
         self.iterations = simulation_config["iterations"]
 
+        # Optional (revision task A2). Absent -> published behaviour:
+        # minimum of MIN_SAMPLE_SIZE at every CL, and every cell is run.
+        self.min_sample_size_by_cl = simulation_config.get("min_sample_size_by_cl", {})
+        self.run_filter = simulation_config.get("run_filter")
+
         # Populated by run()
         self.results:    pd.DataFrame | None = None
         self.metrics_df: pd.DataFrame | None = None
@@ -120,6 +125,9 @@ class Simulation:
                     config["anticipated_error_perc"] = anticipated_error
                     config["anticipated_std"] = 1
                     config["sweep"] = "anticipated_error"
+                    if not self._selected(config):
+                        combination_idx += 1
+                        continue
                     if config["bound_estimator"] == "Poisson_Stringer" or config["bound_estimator"] == "Binomial_Stringer":
                         sample_size = calculate_n_from_formula(bound_estimator=config["bound_estimator"], 
                                                                 BV=self.BV, 
@@ -133,7 +141,7 @@ class Simulation:
                                                                TE=self.TE,
                                                                std=ratio_EQ_std,
                                                                AE=anticipated_error*self.EE)
-                    sample_size = self._apply_min_sample_size(sample_size)
+                    sample_size = self._apply_min_sample_size(sample_size, cl)
                     config["sample_size"] = sample_size
 
                     reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
@@ -157,13 +165,16 @@ class Simulation:
                         config["anticipated_error_perc"] = 1
                         config["anticipated_std"] = anticipated_std
                         config["sweep"] = "anticipated_std"
+                        if not self._selected(config):
+                            combination_idx += 1
+                            continue
                         sample_size = calculate_n_from_formula(bound_estimator=config["bound_estimator"],
                                                                BV=self.BV,
                                                                z_score=z_score,
                                                                TE=self.TE,
                                                                std=anticipated_std*ratio_EQ_std,
                                                                AE=self.EE)
-                        sample_size = self._apply_min_sample_size(sample_size)
+                        sample_size = self._apply_min_sample_size(sample_size, cl)
                         config["sample_size"] = sample_size
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
@@ -186,13 +197,16 @@ class Simulation:
                         config["anticipated_error_perc"] = ss_config["anticipated_error_perc"]
                         config["anticipated_std"] = ss_config["anticipated_std"]
                         config["sweep"] = "sample_size_combination"
+                        if not self._selected(config):
+                            combination_idx += 1
+                            continue
                         sample_size = calculate_n_from_formula(bound_estimator=config["bound_estimator"],
                                                                BV=self.BV,
                                                                z_score=z_score,
                                                                TE=self.TE,
                                                                std=ss_config["anticipated_std"]*ratio_EQ_std,
                                                                AE=ss_config["anticipated_error_perc"]*self.EE)
-                        sample_size = self._apply_min_sample_size(sample_size)
+                        sample_size = self._apply_min_sample_size(sample_size, cl)
                         config["sample_size"] = sample_size
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
@@ -340,15 +354,36 @@ class Simulation:
             "plannable": True,
             }
 
-    def _apply_min_sample_size(self, sample_size: float) -> float:
+    def _get_minimum_size(self, cl: float) -> int:
         """
-        Floor a finite formula-derived sample size at MIN_SAMPLE_SIZE. Left
-        untouched (including NaN) when non-finite, so an already-infeasible
-        Poisson_Stringer result still gets skipped by _infeasible_reason
-        instead of being silently promoted to a "valid" sample size.
+        Minimum sample size at confidence level `cl`: the value in the
+        optional `min_sample_size_by_cl` setting (revision task A2), else
+        MIN_SAMPLE_SIZE (published behaviour).
         """
-        if np.isfinite(sample_size) and sample_size < MIN_SAMPLE_SIZE:
-            return float(MIN_SAMPLE_SIZE)
+        return self.min_sample_size_by_cl.get(cl, MIN_SAMPLE_SIZE)
+
+    def _selected(self, config: dict) -> bool:
+        """
+        True if this cell should run. With the optional `run_filter` setting
+        (revision task A2: {column: [allowed values]}), cells that don't match
+        are skipped; the caller still advances combination_idx, so the cells
+        that do run keep their original seeds.
+        """
+        if self.run_filter is None:
+            return True
+        return all(config[key] in allowed for key, allowed in self.run_filter.items())
+
+    def _apply_min_sample_size(self, sample_size: float, cl: float) -> float:
+        """
+        Floor a finite formula-derived sample size at the minimum for `cl`
+        (see _get_minimum_size). Left untouched (including NaN) when
+        non-finite, so an already-infeasible Poisson_Stringer result still
+        gets skipped by _infeasible_reason instead of being silently promoted
+        to a "valid" sample size.
+        """
+        minimum = self._get_minimum_size(cl)
+        if np.isfinite(sample_size) and sample_size < minimum:
+            return float(minimum)
         return sample_size
 
     def _infeasible_reason(
