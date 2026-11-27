@@ -107,7 +107,9 @@ class Simulation:
     def _run_iterations(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         predictions = []
         all_metrics = []
-        ratio_EQ_std = (self.population["E"] / self.population["BV"]).std(ddof=1)
+        R = self.EE / self.BV
+        ratio_EQ_std = np.sqrt(np.sum(self.population["BV"] / self.BV * (self.population["ER"] - R) ** 2))
+        unweighted_std = (self.population["E"] / self.population["BV"]).std(ddof=1)
 
         nr_configs = len(self.simulation_configs)
         combination_idx = 0
@@ -128,6 +130,7 @@ class Simulation:
                     if not self._selected(config):
                         combination_idx += 1
                         continue
+                    formula_n_unweighted = np.nan  # only defined for HH (Stringer does not use sigma)
                     if config["bound_estimator"] == "Poisson_Stringer" or config["bound_estimator"] == "Binomial_Stringer":
                         sample_size = calculate_n_from_formula(bound_estimator=config["bound_estimator"], 
                                                                 BV=self.BV, 
@@ -141,23 +144,30 @@ class Simulation:
                                                                TE=self.TE,
                                                                std=ratio_EQ_std,
                                                                AE=anticipated_error*self.EE)
+                        formula_n_unweighted = calculate_n_from_formula(bound_estimator=config["bound_estimator"],
+                                                                                       BV=self.BV,
+                                                                                       z_score=z_score,
+                                                                                       TE=self.TE,
+                                                                                       std=unweighted_std,
+                                                                                       AE=anticipated_error*self.EE)
                     sample_size = self._apply_min_sample_size(sample_size, cl)
                     config["sample_size"] = sample_size
+                    extra_cols = self._planning_columns(formula_n_unweighted, cl)
 
                     reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
-                                                      sample_size, self.TE, anticipated_error * self.EE, 
+                                                      sample_size, self.TE, anticipated_error * self.EE,
                                                       config["confidence_level"])
                     if reason:
                         print(f"Skipping configuration {combination_idx} "
                               f"({config['bound_estimator']}, anticipated_error_perc={anticipated_error}, "
                               f"CL={cl}): {reason}")
-                        all_metrics.append(config | self._infeasible_metrics_row(reason))
+                        all_metrics.append(config | self._infeasible_metrics_row(reason) | extra_cols)
                         combination_idx += 1
                         continue
 
                     iteration_predictions, metrics = self._run_single_combination(config, sample_size, combination_idx)
                     predictions.extend(iteration_predictions)
-                    all_metrics.append(config | metrics)
+                    all_metrics.append(config | metrics | extra_cols)
                     combination_idx += 1
 
                 if config["bound_estimator"] == "HH":
@@ -174,8 +184,15 @@ class Simulation:
                                                                TE=self.TE,
                                                                std=anticipated_std*ratio_EQ_std,
                                                                AE=self.EE)
+                        formula_n_unweighted = calculate_n_from_formula(bound_estimator=config["bound_estimator"],
+                                                                BV=self.BV,
+                                                                z_score=z_score,
+                                                                TE=self.TE,
+                                                                std=anticipated_std*unweighted_std,
+                                                                AE=self.EE)
                         sample_size = self._apply_min_sample_size(sample_size, cl)
                         config["sample_size"] = sample_size
+                        extra_cols = self._planning_columns(formula_n_unweighted, cl)
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
                                                           sample_size, self.TE, self.EE,
@@ -184,13 +201,13 @@ class Simulation:
                             print(f"Skipping configuration {combination_idx} "
                                   f"({config['bound_estimator']}, anticipated_std={anticipated_std}, "
                                   f"CL={cl}): {reason}")
-                            all_metrics.append(config | self._infeasible_metrics_row(reason))
+                            all_metrics.append(config | self._infeasible_metrics_row(reason) | extra_cols)
                             combination_idx += 1
                             continue
 
                         iteration_predictions, metrics = self._run_single_combination(config, sample_size, combination_idx)
                         predictions.extend(iteration_predictions)
-                        all_metrics.append(config | metrics)
+                        all_metrics.append(config | metrics | extra_cols)
                         combination_idx += 1
 
                     for ss_config in self.sample_size_combinations:
@@ -206,8 +223,15 @@ class Simulation:
                                                                TE=self.TE,
                                                                std=ss_config["anticipated_std"]*ratio_EQ_std,
                                                                AE=ss_config["anticipated_error_perc"]*self.EE)
+                        formula_n_unweighted = calculate_n_from_formula(bound_estimator=config["bound_estimator"],
+                                        BV=self.BV,
+                                        z_score=z_score,
+                                        TE=self.TE,
+                                        std=ss_config["anticipated_std"]*unweighted_std,
+                                        AE=ss_config["anticipated_error_perc"]*self.EE)
                         sample_size = self._apply_min_sample_size(sample_size, cl)
                         config["sample_size"] = sample_size
+                        extra_cols = self._planning_columns(formula_n_unweighted, cl)
 
                         reason = self._infeasible_reason(config["bound_estimator"], config["hv_selection"],
                                                           sample_size, self.TE,
@@ -216,13 +240,13 @@ class Simulation:
                         if reason:
                             print(f"Skipping configuration {combination_idx} "
                                   f"({config['bound_estimator']}, {ss_config}, CL={cl}): {reason}")
-                            all_metrics.append(config | self._infeasible_metrics_row(reason))
+                            all_metrics.append(config | self._infeasible_metrics_row(reason) | extra_cols)
                             combination_idx += 1
                             continue
 
                         iteration_predictions, metrics = self._run_single_combination(config, sample_size, combination_idx)
                         predictions.extend(iteration_predictions)
-                        all_metrics.append(config | metrics)
+                        all_metrics.append(config | metrics | extra_cols)
                         combination_idx += 1
 
         return (
@@ -425,6 +449,20 @@ class Simulation:
             )
 
         return None
+
+    def _planning_columns(self, formula_n_unweighted: float, cl: float) -> dict:
+        """
+        Extra columns for every metrics row (revision task A4). Planning uses
+        the value-weighted sigma_w; for comparison with the earlier results,
+        also report the HH sample size the old unweighted std(E/BV) would
+        have given, raw and after the same minimum rule (NaN for Stringer).
+        """
+        return {
+            "sigma_type": "weighted",
+            "n_min": self._get_minimum_size(cl),
+            "formula_n_unweighted": formula_n_unweighted,
+            "n_unweighted_with_min": self._apply_min_sample_size(formula_n_unweighted, cl),
+        }
 
     def _infeasible_metrics_row(self, reason: str) -> dict:
         """Metrics row for a configuration that could not be run (see _infeasible_reason)."""
