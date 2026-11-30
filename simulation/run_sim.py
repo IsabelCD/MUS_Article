@@ -228,8 +228,8 @@ class Simulation:
             coverage_rule_applied = sum(applied['ULE_pred']>=self.EE)/len(applied) if len(applied) else float("nan")
             coverage_rule_not_applied = sum(not_applied['ULE_pred']>=self.EE)/len(not_applied) if len(not_applied) else float("nan")
 
-            inconclusive_rule_applied = sum((applied['ULE_pred'] > self.TE) & (applied['EE_pred'] < self.TE)) / len(applied) if len(applied) else float("nan")
-            inconclusive_rule_not_applied = sum((not_applied['ULE_pred'] > self.TE) & (not_applied['EE_pred'] < self.TE)) / len(not_applied) if len(not_applied) else float("nan")
+            inconclusive_rule_applied = sum((applied['ULE_pred'] > self.TE) & (applied['EE_pred'] <= self.TE)) / len(applied) if len(applied) else float("nan")
+            inconclusive_rule_not_applied = sum((not_applied['ULE_pred'] > self.TE) & (not_applied['EE_pred'] <= self.TE)) / len(not_applied) if len(not_applied) else float("nan")
 
             acceptance_rule_applied = sum(applied["ULE_pred"] <= self.TE) / len(applied) if len(applied) else float("nan")
             acceptance_rule_not_applied = sum(not_applied["ULE_pred"] <= self.TE) / len(not_applied) if len(not_applied) else float("nan")
@@ -356,8 +356,8 @@ class Simulation:
         SE_of_SE = z_score * SE_pred.std(ddof=1)
 
         # Calculate Mean Squared Error (MSE) to then obtain the accuracy of precision estimation
-        MSE_precision = SE_pred.var(ddof=1) + Bias_SE ** 2
-        accuracy_of_SE = z_score * np.sqrt(MSE_precision)
+        MSE_precision = SE_of_SE**2 + Bias_SE ** 2
+        accuracy_of_SE = np.sqrt(MSE_precision)
 
         return Bias_SE, SE_of_SE, accuracy_of_SE
     
@@ -374,7 +374,7 @@ class Simulation:
         coverage = sum(it_results['ULE_pred']>=self.EE)/self.iterations
 
         # Inconclusive
-        inconclusive = sum((it_results['ULE_pred'] > self.TE) & (EE_pred < self.TE)) / self.iterations
+        inconclusive = sum((it_results['ULE_pred'] > self.TE) & (EE_pred <= self.TE)) / self.iterations
 
         rate_of_acceptance = sum(it_results["ULE_pred"] <= self.TE) / self.iterations
         rate_of_rejection = sum(EE_pred > self.TE) / self.iterations

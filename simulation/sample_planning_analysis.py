@@ -327,7 +327,7 @@ class Simulation:
         coverage = sum(it_results['ULE_pred']>=self.EE)/self.iterations
 
         # Inconclusive
-        inconclusive = sum((it_results['ULE_pred'] > self.TE) & (EE_pred < self.TE)) / self.iterations
+        inconclusive = sum((it_results['ULE_pred'] > self.TE) & (EE_pred <= self.TE)) / self.iterations
 
         rate_of_acceptance = sum(it_results["ULE_pred"] <= self.TE) / self.iterations
         rate_of_rejection = sum(EE_pred > self.TE) / self.iterations
