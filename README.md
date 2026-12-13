@@ -30,7 +30,9 @@ it should be run.
 |-- run_diagnostics.py               HH undercoverage diagnostics
 |-- run_sensitivity_analysis.py      Sample-size planning analysis
 |-- run_sensitivity_min_n.py         Task A2: HH planning with a minimum sample size
-|-- clean_data/                      Source and generated population workbooks
+|-- build_s3.py                      Builds the S3 Appendix CSV files (step 13)
+|-- CITATION.cff                     Citation metadata
+|-- clean_data/                      Source and generated population workbooks (not tracked by git)
 |-- create_population/
 |   |-- simulate_book_values.py      Builds the three book-value variants
 |   |-- simulate_errors.py           Injects errors (main grid)
@@ -48,9 +50,10 @@ it should be run.
 |   |-- diagnostics_from_results.py  Builds the diagnostics from saved results
 |   `-- aggregate_metrics.py         Aggregates metrics across populations
 |-- testing/                         Export, diagnostic and reporting notebooks
-`-- results/                         Generated workbooks (not tracked by git)
-    |-- extra_r/                     Near-materiality grid
-    `-- no_certainty_stratum/        Task A1
+|-- results/                         Generated workbooks (not tracked by git)
+|   |-- extra_r/                     Near-materiality grid
+|   `-- no_certainty_stratum/        Task A1
+`-- deposit/S3/                      S3 Appendix CSV files (not tracked by git)
 ```
 
 ## Requirements
@@ -101,6 +104,7 @@ path themselves.
 | 10 | Sample-size planning | `python run_sensitivity_analysis.py` | `results/sensitivity_analysis_results.xlsx` | 2 |
 | 11 | Task A2: HH planning with a minimum sample size | `python run_sensitivity_min_n.py` | `results/sensitivity_analysis_results_HH_min_n.xlsx` | 2 |
 | 12 | Population and taint descriptions | `testing/population_info.ipynb`, `testing/taint_info.ipynb` | `results/population_info.xlsx`, `results/taint_data.xlsx` | 1, 2 |
+| 13 | S3 Appendix tables | `python build_s3.py` | `deposit/S3/*.csv` (6 files) | 2, 3, 6, 7, 9, 10, 11 |
 
 Steps 1 to 3 only need to be run to regenerate the populations; the
 generated workbooks are published separately (see
@@ -118,8 +122,8 @@ limits it). The full main simulation and the planning analysis take hours.
 
 The generated populations are published as a dataset:
 Couto Dias, I., & S Coelho, P. (2026). Simulated audit-sampling populations
-for a MUS precision-bound comparison study (Version 1) [Data set]. Zenodo.
-https://doi.org/10.5281/zenodo.23035293
+for a MUS precision-bound comparison study [Data set]. Zenodo.
+https://doi.org/10.5281/zenodo.23035292
 
 1. **`clean_data/first_book_value_population.xlsx`** is a real accounting
    population of 5030 items drawn from operations co-financed by a European
@@ -237,8 +241,10 @@ and confidence level, the sample size is computed from the formula in
 
 - the anticipated error as 0.70, 0.85, 1.00, 1.15 or 1.30 times the true
   error (all bounds);
-- for `HH`, also the anticipated standard deviation of the taints as 0.70,
-  0.85, 1.15 or 1.30 times the true one, and six combinations of both.
+- for `HH`, also the anticipated value-weighted standard deviation of the
+  taints, `sigma_w = sqrt(sum (Y_i / Y) * (r_i - R)^2)` with `R = E / Y`
+  (task A4), as 0.70, 0.85, 1.15 or 1.30 times the true one, and six
+  combinations of both.
 
 The planned sample size is rounded up and raised to at least 30. When the
 formula cannot be used (it has no solution, or for `HH` the sample size
@@ -269,10 +275,31 @@ existing output.
 
 | Notebook | Purpose |
 |---|---|
-| `testing/population_info.ipynb` | Descriptive statistics of the book-value variants and certainty strata; exports `results/population_info.xlsx` |
+| `testing/population_info.ipynb` | Descriptive statistics of the book-value variants, certainty strata and error populations; exports `results/population_info.xlsx`, `results/error_population_info.csv` and `results/S3_populations_with_corr.csv` |
 | `testing/taint_info.ipynb` | Taint distributions across the population grid; exports `results/taint_data.xlsx` |
 | `testing/high_value_exploration.ipynb` | Exploration of the certainty-stratum assignment across sample sizes and `BV_pop` variants |
 | `testing/test_data.ipynb` | Sanity check: loads a population and reruns the error generator |
+| `testing/standard_deviation_comparison.ipynb` | Task A4: unweighted vs value-weighted sigma per population and the resulting `HH` sample sizes; exports `results/sample_size_comparison_sigma_weight.xlsx` |
+
+### S3 Appendix (step 13)
+
+`build_s3.py` assembles the six CSV files of S3 Appendix from the outputs of
+the earlier steps. It does not recompute any simulation metric: it only adds
+`grid` (`main` / `close_to_materiality`) and `side` (`below` / `above` the
+materiality) columns, reshapes the per-confidence-level diagnostic columns
+into one column each, and sorts the planning rows (whose order otherwise
+depends on which worker finishes first). The population descriptions
+(`S3_populations.csv`: realised error rate and correlation, items with taint 1,
+unweighted and value-weighted sigma) are computed here from `clean_data/`.
+
+| File | Source |
+|---|---|
+| `S3_main_simulation_cell_level.csv` | step 6, main grid |
+| `S3_near_materiality_cell_level.csv` | step 6, near-materiality grid |
+| `S3_no_exhaustive_stratum_cell_level.csv` | step 6, task A1 |
+| `S3_diagnostic_cell_level.csv` | steps 7 and 9, plus `HH` decision metrics |
+| `S3_planning_analysis_cell_level.csv` | steps 10 and 11, stacked |
+| `S3_populations.csv` | steps 2 and 3 |
 
 ## Configuration
 
@@ -373,8 +400,11 @@ inconclusiveness by whether the fallback rule was applied
 
 The planning workbooks (steps 10 and 11) have one `metrics` row per planned
 cell, with the planning keys (`sweep`, `anticipated_error_perc`,
-`anticipated_std`, `sample_size`), `plannable`, `obs`, and in step 11
-`n_min`.
+`anticipated_std`, `sample_size`), `plannable`, `obs`, and (task A4)
+`sigma_type` (`weighted`), `n_min` (minimum actually applied),
+`formula_n_unweighted` and `n_unweighted_with_min` (the `HH` sample size the
+earlier unweighted `std(E/BV)` would have given, before and after the minimum;
+empty for the Stringer bounds).
 
 ## Estimators
 
@@ -384,7 +414,7 @@ other sampled items. They differ in how they build the precision term.
 
 | Estimator | Precision term | Sample-size formula | In the reported analyses |
 |---|---|---|---|
-| `HH` | `z * sd(E/BV) * Y_s / sqrt(n_s)`, `ddof=1`, zero taints included. Fallback rule when the sample outside the certainty stratum has no error: bound `= Ee + Y_s * (1 - alpha^(1/n_s))` | `n = (z * Y * sd / (TE - AE))^2` | Yes |
+| `HH` | `z * sd(E/BV) * Y_s / sqrt(n_s)`, `ddof=1`, zero taints included. Fallback rule when the sample outside the certainty stratum has no error: bound `= Ee + Y_s * (1 - alpha^(1/n_s))` | `n = (z * Y * sigma / (TE - AE))^2`; the planning analyses use the value-weighted `sigma_w` (task A4) | Yes |
 | `Poisson_Stringer` | Basic precision `SI * RF` plus the incremental allowances of the ranked taints (Poisson factors) | Yes | Yes |
 | `Binomial_Stringer` | Same construction with Beta (binomial) factors | Yes | Yes |
 | `Moment_jfa_inventory` | Cornish-Fisher moment bound, following the `.moment()` method of the R package `jfa` (`m.type = "inventory"`) | No | Steps 4 and 5 only |
@@ -395,3 +425,16 @@ The planning analyses (steps 10 and 11) need a sample-size formula, so they
 only use `HH`, `Poisson_Stringer` and `Binomial_Stringer`. The `jfa` method is
 reimplemented in Python; R is not needed. The docstrings in
 `simulation/precision_estimation.py` give the exact formulas.
+
+## How to cite
+
+If you use this code, please cite it as described in
+[`CITATION.cff`](CITATION.cff) (on GitHub, use "Cite this repository"):
+
+Couto Dias, I., & S Coelho, P. Code accompanying MUS precision-bound
+comparison study [Computer software].
+https://github.com/IsabelCD/MUS_Article.
+https://doi.org/10.5281/zenodo.23048247
+
+The concept DOI above always resolves to the latest version. The simulated
+populations are a separate dataset; see [Populations](#populations).

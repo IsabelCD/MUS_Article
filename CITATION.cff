@@ -2,11 +2,50 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Code accompanying MUS precision-bound comparison study"
 type: software
-version: 1.0.1
+version: 1.1.0
+date-released: 2026-12-13
+doi: 10.5281/zenodo.23048247
+abstract: >-
+  Monte Carlo simulation code that studies the precision of monetary unit
+  sampling (MUS) audit bounds, using synthetic audit populations with
+  injected errors of known frequency, correlation and total rate. It
+  compares the Revised MUS bound (Hansen-Hurwitz with a certainty stratum)
+  with the Poisson and Binomial Stringer bounds and a Cornish-Fisher moment
+  bound.
+keywords:
+  - Monetary Unit Sampling
+  - Stringer bound
+  - Hansen-Hurwitz Estimator
+  - Systematic sampling
+  - Auditing
+  - Substantive Testing
 authors:
   - family-names: "Couto Dias"
     given-names: "Isabel"
+    orcid: "https://orcid.org/0009-0005-3510-7371"
+    affiliation: "NOVA Information Management School (NOVA IMS), Universidade Nova de Lisboa"
+    address: "Campus de Campolide"
+    post-code: "1070-312"
+    city: "Lisboa"
+    country: PT
   - family-names: "S Coelho"
     given-names: "Pedro"
+    orcid: "https://orcid.org/0000-0003-0828-9956"
+    affiliation: "NOVA Information Management School (NOVA IMS), Universidade Nova de Lisboa"
+    address: "Campus de Campolide"
+    post-code: "1070-312"
+    city: "Lisboa"
+    country: PT
 repository-code: "https://github.com/IsabelCD/MUS_Article"
-license: "MIT"
+references:
+  - type: dataset
+    title: "Simulated audit-sampling populations for a MUS precision-bound comparison study"
+    authors:
+      - family-names: "Couto Dias"
+        given-names: "Isabel"
+      - family-names: "S Coelho"
+        given-names: "Pedro"
+    year: 2026
+    publisher:
+      name: Zenodo
+    doi: 10.5281/zenodo.23035292
