@@ -141,10 +141,9 @@ class Sample:
             self.BVs = self.BV
 
         elif self.hv_selection != "iterative":
-            self.ns = self.real_n - int((self.population["HV"] == 1).sum())
-            self.BVs = self.population[self.population["HV"] != 1]["BV"].sum()
-            self.sample['HV'] = np.where(self.sample['BV']>self.SI, 1, self.sample['HV'])         #TODO: see for no HV separation if ns and BVs is updated, rn it is not
-
+            self.sample['HV'] = np.where(self.sample['BV'] > self.SI, 1, self.sample['HV'])
+            self.ns = self.real_n - int((self.sample["HV"] == 1).sum())
+            self.BVs = self.BV - self.sample.loc[self.sample["HV"] == 1, "BV"].sum()
 
     
     def estimate_error(self):
